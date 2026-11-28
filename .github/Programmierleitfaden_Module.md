@@ -21,7 +21,7 @@ system/vendor/<hersteller>/<modul>/
 ├── system/
 │   ├── migration/
 │   │   ├── 00000000000000_install.php
-│   │   ├── <DateTime>_update.php
+│   │   ├── <YYYYMMDDHHMMSS>_<Modulversion>_<beschreibung>.php
 │   │   └── ...
 │   ├── template/
 │   │   ├── <seite>.tpl
@@ -54,6 +54,7 @@ vor dem Capture escapen. Das bestehende Builder-Fenster bleibt eigenstaendig.
 - Moduleigene Pattern-Definitionen liegen in `system/default/default.pattern.php` als PHP-Datei mit `return [...]`, nicht direkt in `init.php`.
 - `init.php` laedt die Datei in einer isolierten Closure und registriert das zurueckgegebene Array ausschliesslich beim eigenen `$C['<vendor/modul>']['CData']`. Keine gemeinsame `$Pattern`-Variable ueberschreiben: Modulinitialisierungen teilen sich den aufrufenden Scope.
 - Das vom Core bereitgestellte `default.global.pattern.php` bleibt davon getrennt und wird weiterhin zentral fuer jedes Modul registriert. Gemeinsame Definitionen nicht in Moduldateien duplizieren.
+- Benoetigt eine Seite Pattern-Metadaten, liest sie das bereits registrierte Pattern der zustaendigen Modul-CData mit `get_Pattern($pattern)`; die Pattern-Datei nicht erneut einbinden.
 - Beim Auslagern bestehender Patterns alle Pfade, Felder, Typen und Optionen unveraendert erhalten; eine Strukturmigration ist ein eigener Arbeitsschritt.
 
 ## 1. Grundprinzip: `$D` ist der Datenbaum
@@ -95,6 +96,7 @@ vor dem Capture escapen. Das bestehende Builder-Fenster bleibt eigenstaendig.
 ## 4. Löschen
 
 - Standard: Löschaktion bestätigen, im Formular markieren und erst beim Speichern ausführen. Für CData den Datensatzwert auf `'__DELETE__'` setzen; bei einem separaten `__DELETE__=1`-Flag muss die Seite dieses vor `set_object` umwandeln. Abweichende sofortige Aktionen nur bei entsprechender Anforderung.
+- Bearbeiten und Loeschen in Listen oder Tabellen einheitlich als reine Symbolaktionen darstellen: Font Awesome `fa-solid fa-pen` bzw. `fa-solid fa-trash`, ohne sichtbaren Aktionstext. Aussagekraeftige lokalisierte Beschriftungen fuer `aria-label` und `title` beibehalten; dekorative Icons erhalten `aria-hidden="true"`.
 - Zugehörige SEO-Links oder Dateien nur nach fachlicher Regel bereinigen; Dateien nur löschen, wenn sie nicht anderweitig verwendet werden.
 
 ## 5. Datenbank, Patterns, Dateien, Links
@@ -106,6 +108,8 @@ vor dem Capture escapen. Das bestehende Builder-Fenster bleibt eigenstaendig.
 - Zeitangaben als **Unix-Timestamp** (Zahl) speichern, Format erst im Template (`{date('d.m.Y H:i:s', (int)$x)}`). Ein Datum nie durch den Upload-Zeitpunkt ersetzen, wenn es aus den Daten gelesen werden soll (EXIF `DateTimeOriginal`, sonst Dateidatum des Browsers, sonst kein Wert).
 - Werden neue Datensatz-IDs mit CRC32 erzeugt, dafuer einen Timestamp statt eines Zufallswerts verwenden und Kollisionen im jeweiligen ID-Bereich pruefen. CRC32 ist kein Sicherheits-Token; bestehende Hashes fuer andere Zwecke bleiben unveraendert.
 - Datenbanken wachsen per Pattern, Änderungen an bestehenden Daten laufen über Migrationen (`system/migration/*.php`).
+- Neue Migrationsdateien heissen `<YYYYMMDDHHMMSS>_<Modulversion>_<beschreibung>.php`. Die Modulversion ist die naechste Version nach dem letzten GitHub-Tag und entspricht dem aktuellen Changelog-Abschnitt, z.B. `20261123000000_0.0.2_category.php`. Der Zeitstempel steht fuer die bestehende chronologische Dateisortierung zuerst und muss innerhalb des Moduls eindeutig sein. Bestehende aeltere Migrationsdateien werden nicht nachtraeglich umbenannt.
+- Jede neue Migration enthaelt neben `up()` auch `down()`, um die Aenderungen von `up()` rueckgaengig zu machen. Die Ausfuehrung ueber den Core-Rollbackdienst ist derzeit nicht funktionsfaehig.
 
 ## 6. Seiten und Templates
 
@@ -114,18 +118,20 @@ vor dem Capture escapen. Das bestehende Builder-Fenster bleibt eigenstaendig.
 - Ausgabe immer escapen (`|escape`), auch in `data-`-Attributen und JavaScript-Strings (`|escape:'javascript'`).
 - Fehlende Felder im Template mit `|default:''` abfangen (nicht gesetzte Felder fehlen im `$D`).
 - Formularelemente bevorzugt ueber `{input p=[...]}`; der Name spiegelt das Pattern (`D[PAGE][D][{$id}][Title]`). Fehlt ein Element oder muss `input.tpl` erweitert werden, vor einer Erweiterung oder eigenen Ersatzloesung den Benutzer nach dem gewuenschten Vorgehen fragen.
-- Bei dynamischen Pattern-Feldern kann ein registrierter Security-Praefix wie `D[ATTRIBUTE]` beim Versand um die uebrigen Pfadteile erweitert werden. Die sichtbaren Feldnamen bleiben vollstaendige `D[...]`-Patternpfade; nach der Security-Aufloesung liegt der Datenbaum in `$D`. Dynamische IDs und schreibbare Felder weiterhin serverseitig pruefen.
+- Bei aktiver Feldnamen-Security den vollstaendigen `D[...]`-Pfad registrieren; registrierte SD-Praefixe niemals per JavaScript um lesbare Unterpfade erweitern. Bei deaktivierter Feldnamen-Security vollstaendige `D[...]`-Patternpfade verwenden.
 - JavaScript in `{literal}...{/literal}`. Zähler (z.B. angezeigte Bilder) im Template mit Smarty-Variablen führen, wenn das Template selbst filtert.
 - Bibliotheken (`type: library`) haben weder Tabs noch Templates und kommen in Admin-Listen nicht vor.
 - Moduluebergreifende Verwaltungsseiten (z.B. Einstellungen und Sprachvariablen) greifen nur auf aktive Module zu: deaktivierte Module besitzen keine initialisierten Dienste. Ihre gespeicherten Werte bleiben erhalten und werden nach dem Aktivieren wieder angezeigt.
 
-### Verbindliche Aktionsleiste im Backend
+### Verbindlicher AJAX-/Footer-Standard im Workspace
 
-- Backend-Tabellen, Listen und Seitenformulare erhalten eine dauerhaft sichtbare untere Aktionsleiste wie in `admin__menu.list.tpl`. Sie liegt im Block `inner_footer` ausserhalb des scrollbaren Inhalts (`inner-frame`), reserviert ihren eigenen Platz und verdeckt auch am Scrollende keine Zeilen oder Eingaben. Kein schwebendes Overlay mit `position: fixed`. Dialogformulare verwenden ihre Aktionen im Fenster (siehe Gemeinsames Admin-Fenster).
-- Dies gilt ebenso fuer Bearbeitungsformulare aller Module (z.B. Gallery-Album bearbeiten), nicht nur fuer Core-Seiten. Keine zusaetzlichen Speichern-/Abbrechen-Buttons am Ende des scrollbaren Formularinhalts. Externe Submit-Buttons muessen auch Formularvalidierung, Upload-Warteschlangen und deren Sperr-/Wiederholungsverhalten unveraendert ausloesen.
-- **Links:** Speichern und Abbrechen. Speichern ist mit dem zugehoerigen Formular ueber `type="submit"` und `form="<formular-id>"` verbunden. Abbrechen verwirft ungespeicherte Eingaben ohne Speichern oder Loeschen.
-- **Rechts:** je nach Seite Paging, Filter oder weitere formularbezogene Funktionen. Filter und andere Aktionen duerfen nicht versehentlich das Speicherformular absenden; ihren Aktionstyp bzw. ihre Formularzuordnung explizit setzen.
-- Theme-faehige Bootstrap-Klassen verwenden, beispielsweise `bg-body-tertiary border-top p-2`; keine fest hellen Hintergrundfarben. Die beiden Bereiche mit Flexbox links/rechts ausrichten und auf schmalen Ansichten umbrechen lassen.
+- Neue Workspace-Seiten aller Module werden per AJAX in den bestehenden Workspace-Inhaltsbereich geladen, ohne Navigation oder Dokumentrahmen erneut einzufuegen und ohne die Browseradresse zu aendern. Navigationslinks verwenden `data-workspace-ajax`; direkte Seitenaufrufe bleiben moeglich.
+- Admin-Seiten behalten ihren bisherigen Lade-, Formular- und Aktionsleistenweg. Bestehende Seiten nicht automatisch in den Workspace migrieren; vor einer Umstellung fragen und die ausdrueckliche Zustimmung abwarten.
+- Steuerung und Speichern erfolgen ueber die gemeinsame untere Aktionsleiste des Admin-Rahmens, ausserhalb des scrollbaren Inhalts, ohne Inhaltsueberdeckung. Keine eigene doppelte Speichern-/Abbrechen-Leiste in `inner_body` oder `inner_footer` anlegen. Dialogformulare behalten ihre Aktionen im Fenster.
+- **Links:** OK und Abbrechen erscheinen bei `form id="save"`. OK sendet das Formular per AJAX; die Aktion steht als Hidden-Feld im Formular, `D[...]`-Namen vollstaendig registrieren. Abbrechen verwirft Eingaben durch erneutes AJAX-Laden der internen Inhaltsadresse, ohne Schreibaktion oder vollstaendigen Seitenreload.
+- **Rechts:** Paging, Filter und Zusatzaktionen per JavaScript in `workspace-action-extra` einsetzen. Aktionstyp und Formularzuordnung explizit setzen, damit diese nicht versehentlich speichern. Theme-faehige Bootstrap-Klassen verwenden und auf schmalen Ansichten umbrechen lassen.
+- Initialisierung muss beim direkten Aufruf und nach AJAX-Einfuegen funktionieren. Speichern und weitere Seitenanfragen verwenden die geladene Formularaktion, nicht `location.href`. Bestehende Browservalidierung, Aenderungserkennung, Feldnamen-Security, Berechtigungen und Upload-Sperren/Retry erhalten; technische Konflikte vor der Umsetzung abstimmen.
+- Bestaetigte weitere Ergaenzungen dieses Standards automatisch im selben Arbeitsschritt hier, in den Entwicklungsrichtlinien und im [Workspace-Plan](../system/vendor/fremeo/core/docs/Plan_Workspace.md) nachfuehren. Ueberholte Regeln ersetzen, statt widerspruechliche Zusaetze anzusammeln.
 
 ### Horizontales Scrollen im Backend
 

@@ -4,6 +4,13 @@ Vor Aenderungen den [Programmierleitfaden fuer Module](Programmierleitfaden_Modu
 und die [Entwicklungsrichtlinien](../system/vendor/fremeo/core/docs/Entwicklungsrichtlinien_KI.md) lesen.
 Fachkonzepte der betroffenen Module ebenfalls beruecksichtigen.
 
+- Neue Workspace-Seiten nach dem gemeinsamen AJAX-/Footer-Standard bauen:
+  Inhalte ohne erneuten Rahmen und ohne Aenderung der Browseradresse laden;
+  Steuerung und Speichern ueber die gemeinsame untere Aktionsleiste.
+  Admin-Seiten behalten ihren bisherigen Ablauf; bestehende Seiten nicht
+  ungefragt umstellen. Bestaetigte Ergaenzungen des Workspace-Standards im
+  selben Arbeitsschritt in den Richtlinien und im
+  [Workspace-Plan](../system/vendor/fremeo/core/docs/Plan_Workspace.md) nachfuehren.
 - Vorhandenen Code und die kleinste passende Loesung bevorzugen; keine einmalig
   verwendeten Aliase, Kopien oder Hilfsfunktionen ohne sachlichen Grund.
 - Nur ausdruecklich Beauftragtes umsetzen; fehlende Anforderungen nicht als
